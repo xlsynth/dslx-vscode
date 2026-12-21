@@ -117,6 +117,8 @@
         "esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node",
         "esbuild": "npm run esbuild-base -- --sourcemap",
         "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
+        "test": "npm run test:grammar && npm run esbuild && node scripts/test.js",
+        "test:grammar": "vscode-tmgrammar-test testFixture/highlighting.bx",
         "lint": "eslint ./src --ext .ts,.tsx",
         "package": "vsce package -o dslx.vsix"
     },
@@ -140,6 +142,8 @@
         "ovsx": "^0.8.3",
         "prettier": "^3.0.0",
         "tslib": "^2.6.0",
-        "typescript": "^5.2.2"
+        "typescript": "^5.2.2",
+        "vscode-jsonrpc": "^8.1.0",
+        "vscode-tmgrammar-test": "^0.1.3"
     }
 }

@@ -53,13 +53,12 @@ override the server's bundled DSLX standard library.
 
 ## Check BX support
 
-After building the extension, run the following command with a navigation-capable
-`xlsynth-bx-ls` on PATH in a clean VS Code profile. The test checks a field
-definition, its hover and an unsaved documentation edit in an imported file.
+Run `npm run test:grammar` to check TextMate scopes. On macOS or Linux,
+`npm test` also builds the extension and opens two temporary VS Code profiles.
+The first checks field navigation and unsaved documentation edits with a
+navigation-capable `xlsynth-bx-ls`. The second uses a test server to check
+concurrent opens, DSLX arguments, restart recovery and shutdown.
 
-```sh
-code --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/scripts/bx.test.js" "$PWD/testFixture"
-```
-
-The TextMate scope assertions are in `testFixture/highlighting.bx`. Run
-`vscode-tmgrammar-test testFixture/highlighting.bx` with that tool installed.
+Set `BX_LANGUAGE_SERVER` if the server is outside PATH. Set
+`VSCODE_EXECUTABLE` to the VS Code executable to use a local installation.
+Otherwise the test runner downloads VS Code.

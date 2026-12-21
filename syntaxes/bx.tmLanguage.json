@@ -56,6 +56,13 @@
       }
     },
     { "name": "constant.numeric.stage.bx", "match": "@[0-9]+\\b" },
+    {
+      "match": "(@)([A-Za-z_]\\w*(?:::\\w+)*)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "keyword.operator.stage.bx" },
+        "2": { "name": "entity.name.function.call.bx" }
+      }
+    },
     { "name": "variable.other.constant.stage.bx", "match": "@[A-Za-z_]\\w*(?:::\\w+)*" },
     { "name": "keyword.operator.stage.bx", "match": "@" },
     { "name": "storage.modifier.bx", "match": "\\b(?:pub|extern)\\b" },

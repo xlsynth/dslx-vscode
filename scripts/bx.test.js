@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Run in an Extension Development Host with xlsynth-bx-ls on PATH.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
 const vscode = require('vscode');
-const { publisher, name } = require('../package.json');
+const waitFor = require('./wait');
 
 exports.run = async function () {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bx-vscode-'));
-    try {
-        await checkFieldNavigation(dir);
-    } finally {
-        await fs.rm(dir, { recursive: true, force: true });
-    }
-};
-
-async function checkFieldNavigation(dir) {
+    const dir = process.env.BX_TEST_DIR;
     const library = vscode.Uri.file(path.join(dir, 'bus.bx'));
     const caller = vscode.Uri.file(path.join(dir, 'read.bx'));
     await fs.writeFile(library.fsPath, [
@@ -31,13 +21,10 @@ async function checkFieldNavigation(dir) {
 
     const document = await vscode.workspace.openTextDocument(caller);
     assert.equal(document.languageId, 'bx');
-    const extension = vscode.extensions.getExtension(`${publisher}.${name}`);
-    assert.ok(extension, 'BX extension under development');
-    await extension.activate();
     const position = document.positionAt(document.getText().indexOf('valid'));
     const query = command => vscode.commands.executeCommand(command, caller, position);
-    const [target] = await query('vscode.executeDefinitionProvider');
-    assert.ok(target, 'definition of p.valid');
+    const target = await waitFor('definition of p.valid', async () =>
+        (await query('vscode.executeDefinitionProvider'))[0]);
     assert.equal(target.uri.fsPath, library.fsPath);
     const imported = await vscode.workspace.openTextDocument(library);
     assert.equal(imported.getText(target.range), 'valid');
@@ -54,8 +41,8 @@ async function checkFieldNavigation(dir) {
     assert.ok(await vscode.workspace.applyEdit(edit));
     try {
         assert.ok(imported.isDirty);
-        assert.match(await hover(), /Revised description/);
+        await waitFor('hover after unsaved edit', async () => (await hover()).includes('Revised description.'));
     } finally {
         await imported.save();
     }
-}
+};

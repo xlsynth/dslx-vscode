@@ -39,3 +39,9 @@ block steps() {
 pub struct Result {
   valid: bool,
 }
+
+  @STAGE
+//^^^^^^ variable.other.constant.stage.bx
+  @stage(op)
+//^ keyword.operator.stage.bx
+// ^^^^^ entity.name.function.call.bx

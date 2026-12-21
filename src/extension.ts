@@ -4,15 +4,18 @@
  * See the included LICENSE file in the project root for license information.
  * ------------------------------------------------------------------------------------------ */
 
-import { ExtensionContext, TextDocument, workspace } from 'vscode';
-import { LanguageClient, LanguageClientOptions, TransportKind } from 'vscode-languageclient/node';
+import { ExtensionContext, OutputChannel, TextDocument, window, workspace } from 'vscode';
+import { LanguageClient, LanguageClientOptions, State, TransportKind } from 'vscode-languageclient/node';
 
 type Language = 'bx' | 'dslx';
 
-// Multiple documents can open while the first server is still starting.
-const clients = new Map<Language, Promise<LanguageClient | undefined>>();
+const clients = new Map<Language, LanguageClient>();
+const output = new Map<Language, OutputChannel>();
 
-async function start(language: Language): Promise<LanguageClient | undefined> {
+function open({ languageId: language, uri }: TextDocument) {
+    if (uri.scheme !== 'file' || (language !== 'bx' && language !== 'dslx') || clients.has(language)) {
+        return;
+    }
     const config = workspace.getConfiguration(language);
     const command = config.get<string>('languageServerPath');
     if (!command) {
@@ -20,7 +23,14 @@ async function start(language: Language): Promise<LanguageClient | undefined> {
     }
 
     const args: string[] = [];
-    const options: LanguageClientOptions = { documentSelector: [{ scheme: 'file', language }] };
+    const name = `${language.toUpperCase()} Language Server`;
+    if (!output.has(language)) {
+        output.set(language, window.createOutputChannel(name));
+    }
+    const options: LanguageClientOptions = {
+        documentSelector: [{ scheme: 'file', language }],
+        outputChannel: output.get(language),
+    };
     if (language === 'bx') {
         options.initializationOptions = {
             importPaths: config.get<string[]>('importPaths', []),
@@ -38,36 +48,50 @@ async function start(language: Language): Promise<LanguageClient | undefined> {
 
     const client = new LanguageClient(
         `${language}LanguageServer`,
-        `${language.toUpperCase()} Language Server`,
+        name,
         { command, args, transport: TransportKind.stdio },
         options
     );
-    try {
-        await client.start();
-        return client;
-    } catch {
-        // LanguageClient already reports startup errors. Allow the next file to retry.
-        clients.delete(language);
-    }
+    clients.set(language, client);
+    const listener = client.onDidChangeState(({ newState }) => {
+        if (newState !== State.Stopped) {
+            return;
+        }
+        // During automatic restart the client moves through Stopped to Starting
+        // in the same turn. Only retire clients that remain stopped.
+        queueMicrotask(() => {
+            if (client.state !== State.Stopped) {
+                return;
+            }
+            listener.dispose();
+            client.diagnostics?.dispose();
+            if (clients.get(language) === client) {
+                clients.delete(language);
+            }
+        });
+    });
+    // LanguageClient reports launch errors and transitions to Stopped.
+    void client.start().catch(() => undefined);
 }
 
-function open({ languageId, uri }: TextDocument) {
-    if (uri.scheme !== 'file' || (languageId !== 'bx' && languageId !== 'dslx')) {
-        return;
-    }
-    if (!clients.has(languageId)) {
-        clients.set(languageId, start(languageId));
-    }
-    return clients.get(languageId);
-}
-
-export async function activate(context: ExtensionContext): Promise<void> {
+export function activate(context: ExtensionContext): void {
     context.subscriptions.push(workspace.onDidOpenTextDocument(open));
-    await Promise.all(workspace.textDocuments.map(open));
+    workspace.textDocuments.forEach(open);
 }
 
 export async function deactivate(): Promise<void> {
-    const started = await Promise.all(clients.values());
+    const stops: Promise<void>[] = [];
+    for (const client of clients.values()) {
+        if (client.isRunning()) {
+            stops.push(client.stop());
+        } else if (client.state === State.Starting) {
+            // start() returns the pending initialization promise. Stop a late
+            // arrival without holding up shutdown if the server never replies.
+            void client.start().then(() => client.stop()).catch(() => undefined);
+        }
+    }
     clients.clear();
-    await Promise.all(started.map(client => client?.isRunning() ? client.stop() : undefined));
+    await Promise.allSettled(stops);
+    output.forEach(channel => channel.dispose());
+    output.clear();
 }
