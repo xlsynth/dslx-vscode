@@ -1,0 +1,85 @@
+{
+  "name": "BX",
+  "scopeName": "source.bx",
+  "patterns": [
+    { "name": "comment.line.documentation.bx", "match": "///(?!/).*$" },
+    { "name": "comment.line.double-slash.bx", "match": "//.*$" },
+    { "name": "comment.block.bx", "begin": "/\\*", "end": "\\*/" },
+    {
+      "name": "string.quoted.double.bx",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        { "name": "constant.character.escape.bx", "match": "\\\\(?:x[0-9a-fA-F]{2}|.)" }
+      ]
+    },
+    {
+      "name": "string.quoted.single.bx",
+      "match": "'(?:\\\\(?:x[0-9a-fA-F]{2}|.)|[^'\\\\])'"
+    },
+    {
+      "name": "meta.attribute.bx",
+      "begin": "(#!?\\[)\\s*(\\w+)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.attribute.bx" },
+        "2": { "name": "entity.other.attribute-name.bx" }
+      },
+      "end": "\\]",
+      "patterns": [{ "include": "$self" }]
+    },
+    {
+      "match": "\\b(block|fn)\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.function.bx" },
+        "2": { "name": "entity.name.function.bx" }
+      }
+    },
+    {
+      "match": "\\b(struct|enum|type)\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.bx" },
+        "2": { "name": "entity.name.type.bx" }
+      }
+    },
+    {
+      "match": "\\b(reg)\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.reg.bx" },
+        "2": { "name": "variable.other.register.bx" }
+      }
+    },
+    {
+      "match": "\\b([A-Za-z_]\\w*)\\s*(:=)",
+      "captures": {
+        "1": { "name": "variable.other.register.bx" },
+        "2": { "name": "keyword.operator.assignment.register.bx" }
+      }
+    },
+    { "name": "constant.numeric.stage.bx", "match": "@[0-9]+\\b" },
+    { "name": "variable.other.constant.stage.bx", "match": "@[A-Za-z_]\\w*(?:::\\w+)*" },
+    { "name": "keyword.operator.stage.bx", "match": "@" },
+    { "name": "storage.modifier.bx", "match": "\\b(?:pub|extern)\\b" },
+    { "name": "storage.type.bx", "match": "\\b(?:block|fn|reg|let|type|struct|enum|const)\\b" },
+    { "name": "keyword.control.bx", "match": "\\b(?:if|else|for|in|match|when|use|as)\\b" },
+    { "name": "variable.language.bx", "match": "\\b(?:clk|rst)\\b" },
+    { "name": "constant.language.boolean.bx", "match": "\\b(?:true|false)\\b" },
+    { "name": "entity.name.type.primitive.bx", "match": "\\b(?:bool|bits|[usx]N|[us][0-9]+)\\b" },
+    { "name": "constant.numeric.hex.bx", "match": "\\b0x[0-9a-fA-F_]+\\b" },
+    { "name": "constant.numeric.binary.bx", "match": "\\b0b[01_]+\\b" },
+    { "name": "constant.numeric.decimal.bx", "match": "\\b[0-9][0-9_]*\\b" },
+    { "name": "entity.name.function.macro.bx", "match": "\\b[A-Za-z_]\\w*!(?!=)" },
+    {
+      "name": "entity.name.function.call.bx",
+      "match": "\\b[A-Za-z_]\\w*(?=\\s*\\(|(?:::)?<[^;()]*>\\s*\\()"
+    },
+    { "name": "entity.name.namespace.bx", "match": "\\b[A-Za-z_]\\w*(?=::)" },
+    { "name": "variable.other.constant.bx", "match": "\\b[A-Z][A-Z0-9_]+\\b" },
+    { "name": "entity.name.type.bx", "match": "\\b[A-Z]\\w*\\b" },
+    { "name": "variable.other.property.bx", "match": "(?<=\\.)[A-Za-z_]\\w*'*" },
+    { "name": "variable.other.bx", "match": "\\b[A-Za-z_]\\w*'*" },
+    { "name": "keyword.operator.assignment.register.bx", "match": ":=" },
+    { "name": "keyword.operator.slice.bx", "match": "\\+:" },
+    { "name": "keyword.operator.bx", "match": "->|=>|::|\\.\\.(?:\\.|=)?|\\+\\+|<<|>>|&&|\\|\\||[<>!=]=|[-+*/%=<>!&|^~]" },
+    { "name": "punctuation.separator.bx", "match": "[.,:;]" }
+  ]
+}

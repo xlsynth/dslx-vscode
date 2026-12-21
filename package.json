@@ -1,7 +1,7 @@
 {
     "name": "dslx",
     "displayName": "XLS DSLX Language Server",
-    "description": "XLS DSLX using DSLX language server",
+    "description": "Language support for XLS DSLX and BX",
     "author": "XLS Authors (originally: Kamyar Mohajerani)",
     "license": "Apache 2.0",
     "version": "0.0.3",
@@ -20,13 +20,14 @@
         "vscode": "^1.78.0"
     },
     "activationEvents": [
-        "onLanguage:dslx"
+        "onLanguage:dslx",
+        "onLanguage:bx"
     ],
     "main": "./out/extension",
     "contributes": {
         "configuration": {
             "type": "object",
-            "title": "DSLX Language Server",
+            "title": "DSLX and BX Language Servers",
             "properties": {
                 "dslx.languageServerPath": {
                     "type": "string",
@@ -51,6 +52,25 @@
                     "type": "string",
                     "scope": "machine-overridable",
                     "description": "Any extra flags to pass to the language server binary"
+                },
+                "bx.languageServerPath": {
+                    "type": "string",
+                    "default": "xlsynth-bx-ls",
+                    "scope": "machine",
+                    "description": "BX language server executable on the workspace host. Set an absolute path if it is outside PATH."
+                },
+                "bx.importPaths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "description": "Additional BX and DSLX module search directories. Relative paths start at the containing workspace folder."
+                },
+                "bx.stdlibPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional override for the DSLX standard library bundled with the BX server."
                 }
             }
         },
@@ -66,6 +86,17 @@
                     "dslx"
                 ],
                 "configuration": "./language-configuration.json"
+            },
+            {
+                "id": "bx",
+                "extensions": [
+                    ".bx"
+                ],
+                "aliases": [
+                    "BX",
+                    "bx"
+                ],
+                "configuration": "./bx-language-configuration.json"
             }
         ],
         "grammars": [
@@ -73,6 +104,11 @@
                 "language": "dslx",
                 "path": "./syntaxes/dslx.tmLanguage.json",
                 "scopeName": "source.dslx"
+            },
+            {
+                "language": "bx",
+                "path": "./syntaxes/bx.tmLanguage.json",
+                "scopeName": "source.bx"
             }
         ]
     },

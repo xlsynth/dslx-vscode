@@ -1,0 +1,41 @@
+// SYNTAX TEST "source.bx" "BX syntax and shared DSLX expressions"
+pub block delay(clk, x: u8 @0) -> u8 @1 {
+//  ^^^^^ storage.type.function.bx
+//        ^^^^^ entity.name.function.bx
+//              ^^^ variable.language.bx
+//                      ^^ entity.name.type.primitive.bx
+//                         ^^ constant.numeric.stage.bx
+//                                   ^^ constant.numeric.stage.bx
+  reg q: u8 = u8:0x1f;
+//^^^ storage.type.reg.bx
+//    ^ variable.other.register.bx
+//               ^^^^ constant.numeric.hex.bx
+  q := x;
+//^ variable.other.register.bx
+//  ^^ keyword.operator.assignment.register.bx
+  q
+}
+
+#[test]
+//^^^^ entity.other.attribute-name.bx
+block steps() {
+  reg x: u8;
+  let y = delay(x);
+//        ^^^^^ entity.name.function.call.bx
+  tick!(rst: true);
+//^^^^^ entity.name.function.macro.bx
+  x := u8:0b1010_0011;
+//        ^^^^^^^^^^^ constant.numeric.binary.bx
+  tick!();
+  assert!(y != u8:0, "reg := @1");
+//          ^^ keyword.operator.bx
+//                    ^^^^^^^^^ string.quoted.double.bx
+  // reg skipped: u8 @1
+//   ^^^ comment.line.double-slash.bx - storage.type.reg.bx
+}
+
+/// A single result.
+//  ^^^^^^^^^^^^^^ comment.line.documentation.bx
+pub struct Result {
+  valid: bool,
+}

@@ -4,63 +4,69 @@
  * See the included LICENSE file in the project root for license information.
  * ------------------------------------------------------------------------------------------ */
 
-import * as vscode from 'vscode';
-import { workspace, ExtensionContext } from 'vscode';
+import { ExtensionContext, TextDocument, workspace, window } from 'vscode';
+import { LanguageClient, TransportKind } from 'vscode-languageclient/node';
 
-import {
-    LanguageClient,
-    LanguageClientOptions,
-    Executable,
-    ServerOptions,
-    TransportKind
-} from 'vscode-languageclient/node';
+type Language = 'bx' | 'dslx';
 
-let client: undefined | LanguageClient = undefined;
+const clients = new Map<Language, LanguageClient>();
 
-export function activate(context: ExtensionContext) {
-    const output = vscode.window.createOutputChannel('DSLX Language Server');
-    const config = vscode.workspace.getConfiguration('dslx');
-    const binary_path: string = config.get('languageServerPath') as string;
-    const dslx_path: string = config.get('dslxPath') as string;
-    const stdlib_path: string = config.get('stdlibPath') as string;
-    const extra_flags: string = config.get('languageServerExtraFlags') as string;
-
-    let args = ["--dslx_path", dslx_path, "--stdlib_path", stdlib_path];
-    if (extra_flags) {
-        args.push(...extra_flags.split(" "));
+function createClient(language: Language): LanguageClient {
+    const config = workspace.getConfiguration(language);
+    const command = config.get<string>('languageServerPath')!;
+    const documentSelector = [{ scheme: 'file', language }];
+    if (language === 'bx') {
+        const importPaths = config.get<string[]>('importPaths', []);
+        const stdlibPath = config.get<string>('stdlibPath') || undefined;
+        return new LanguageClient(
+            'bxLanguageServer',
+            'BX Language Server',
+            { command, transport: TransportKind.stdio },
+            { documentSelector, initializationOptions: { importPaths, stdlibPath } }
+        );
     }
-    args.push("--");
 
-    // If the extension is launched in debug mode then the debug server options are used
-    // Otherwise the run options are used
-    const serverOptions: Executable = {
-        command: binary_path,
-        transport: TransportKind.stdio,
-        args: args,
-    };
-
-    // Options to control the language client
-    const clientOptions: LanguageClientOptions = {
-        // Register the server for plain text documents
-        documentSelector: [{ scheme: 'file', language: 'dslx' }],
-        outputChannel: output,
-    };
-
-    // Create the language client and start the client.
-    client = new LanguageClient(
+    const args = [
+        '--dslx_path', config.get<string>('dslxPath', ''),
+        '--stdlib_path', config.get<string>('stdlibPath', 'xls/dslx/stdlib'),
+    ];
+    const extraFlags = config.get<string>('languageServerExtraFlags');
+    if (extraFlags) {
+        args.push(...extraFlags.split(' '));
+    }
+    args.push('--');
+    return new LanguageClient(
         'dslxLanguageServer',
         'DSLX Language Server',
-        serverOptions,
-        clientOptions
+        { command, args, transport: TransportKind.stdio },
+        { documentSelector }
     );
-
-    // Start the client. This will also launch the server
-    client.start();
 }
 
-export function deactivate(): Thenable<void> | undefined {
-    if (!client) {
-        return undefined;
+// Opening either language activates the extension. Start the other server
+// only when its first file opens, even in mixed-language workspaces.
+async function open(document: TextDocument): Promise<void> {
+    const language = document.languageId;
+    if (document.uri.scheme !== 'file' || (language !== 'bx' && language !== 'dslx') || clients.has(language)) {
+        return;
     }
-    return client.stop();
+    const client = createClient(language);
+    clients.set(language, client);
+    try {
+        await client.start();
+    } catch (error) {
+        void window.showErrorMessage(
+            `Could not start ${language.toUpperCase()}. Check ${language}.languageServerPath and reload the window. ${error}`
+        );
+    }
+}
+
+export async function activate(context: ExtensionContext): Promise<void> {
+    context.subscriptions.push(workspace.onDidOpenTextDocument(open));
+    await Promise.all(workspace.textDocuments.map(open));
+}
+
+export async function deactivate(): Promise<void> {
+    await Promise.all([...clients.values()].map(client => client.stop()));
+    clients.clear();
 }
