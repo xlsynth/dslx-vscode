@@ -6,21 +6,20 @@
 
 ## Overview
 
-Open a `.x` or `.dslx` file for DSLX, or a `.bx` file for BX. Each
-language has its own grammar and starts its own server on demand. Install
-only the servers you use on the workspace host.
-
-- DSLX uses `dslx_ls`. Set `dslx.languageServerPath` to override the executable.
-- BX uses [`xlsynth-bx-ls`](https://github.com/xlsynth/xlsynth-crate/tree/main/xlsynth-bx-ls).
-  Put it on PATH or set `bx.languageServerPath` to its absolute path in user
-  settings. Reload the window after changing server settings.
+Opening a `.x` or `.dslx` file starts `dslx_ls`. Set `dslx.languageServerPath`
+to override the executable. Opening a `.bx` file starts
+[`xlsynth-bx-ls`](https://github.com/xlsynth/xlsynth-crate/tree/main/xlsynth-bx-ls).
+You only need the server for the language you use.
 
 ## BX
 
-Syntax highlighting, bracket matching and line comments work without the
-server. The server supplies diagnostics and, in versions with navigation
-support, definitions, type definitions, references, document symbols and
-documentation hovers. Hover over `valid` in `p.valid` to see its field comment.
+Put `xlsynth-bx-ls` on PATH on the workspace host or set `bx.languageServerPath`
+to its absolute path in user settings. For highlighting without a server, set
+`"bx.languageServerPath": ""`. Reload the window after changing settings.
+
+The server provides diagnostics. Versions with navigation support also provide
+definitions, type definitions, references, document symbols and hovers. For
+example, hover over `valid` in `p.valid` to read the field comment.
 
 ```bx
 pub struct Packet {

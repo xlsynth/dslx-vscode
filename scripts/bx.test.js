@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const vscode = require('vscode');
+const { publisher, name } = require('../package.json');
 
 exports.run = async function () {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bx-vscode-'));
@@ -30,7 +31,7 @@ async function checkFieldNavigation(dir) {
 
     const document = await vscode.workspace.openTextDocument(caller);
     assert.equal(document.languageId, 'bx');
-    const extension = vscode.extensions.all.find(e => e.extensionPath === path.resolve(__dirname, '..'));
+    const extension = vscode.extensions.getExtension(`${publisher}.${name}`);
     assert.ok(extension, 'BX extension under development');
     await extension.activate();
     const position = document.positionAt(document.getText().indexOf('valid'));
@@ -38,17 +39,18 @@ async function checkFieldNavigation(dir) {
     const [target] = await query('vscode.executeDefinitionProvider');
     assert.ok(target, 'definition of p.valid');
     assert.equal(target.uri.fsPath, library.fsPath);
-    assert.equal(target.range.start.line, 3);
+    const imported = await vscode.workspace.openTextDocument(library);
+    assert.equal(imported.getText(target.range), 'valid');
 
     const hover = async () => {
-        const [result] = await query('vscode.executeHoverProvider');
-        assert.ok(result, 'hover on p.valid');
-        return result.contents[0].value;
+        const results = await query('vscode.executeHoverProvider');
+        assert.equal(results.length, 1, 'one hover provider for both BX documents');
+        return results[0].contents[0].value;
     };
     assert.match(await hover(), /True when a sample is present/);
-    const imported = await vscode.workspace.openTextDocument(library);
     const edit = new vscode.WorkspaceEdit();
-    edit.replace(library, imported.lineAt(2).range, '  /// Revised description.');
+    const comment = imported.lineAt(target.range.start.line - 1);
+    edit.replace(library, comment.range, '  /// Revised description.');
     assert.ok(await vscode.workspace.applyEdit(edit));
     try {
         assert.ok(imported.isDirty);

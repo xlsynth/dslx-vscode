@@ -4,61 +4,61 @@
  * See the included LICENSE file in the project root for license information.
  * ------------------------------------------------------------------------------------------ */
 
-import { ExtensionContext, TextDocument, workspace, window } from 'vscode';
-import { LanguageClient, TransportKind } from 'vscode-languageclient/node';
+import { ExtensionContext, TextDocument, workspace } from 'vscode';
+import { LanguageClient, LanguageClientOptions, TransportKind } from 'vscode-languageclient/node';
 
 type Language = 'bx' | 'dslx';
 
-const clients = new Map<Language, LanguageClient>();
+// Multiple documents can open while the first server is still starting.
+const clients = new Map<Language, Promise<LanguageClient | undefined>>();
 
-function createClient(language: Language): LanguageClient {
+async function start(language: Language): Promise<LanguageClient | undefined> {
     const config = workspace.getConfiguration(language);
-    const command = config.get<string>('languageServerPath')!;
-    const documentSelector = [{ scheme: 'file', language }];
-    if (language === 'bx') {
-        const importPaths = config.get<string[]>('importPaths', []);
-        const stdlibPath = config.get<string>('stdlibPath') || undefined;
-        return new LanguageClient(
-            'bxLanguageServer',
-            'BX Language Server',
-            { command, transport: TransportKind.stdio },
-            { documentSelector, initializationOptions: { importPaths, stdlibPath } }
-        );
-    }
-
-    const args = [
-        '--dslx_path', config.get<string>('dslxPath', ''),
-        '--stdlib_path', config.get<string>('stdlibPath', 'xls/dslx/stdlib'),
-    ];
-    const extraFlags = config.get<string>('languageServerExtraFlags');
-    if (extraFlags) {
-        args.push(...extraFlags.split(' '));
-    }
-    args.push('--');
-    return new LanguageClient(
-        'dslxLanguageServer',
-        'DSLX Language Server',
-        { command, args, transport: TransportKind.stdio },
-        { documentSelector }
-    );
-}
-
-// Opening either language activates the extension. Start the other server
-// only when its first file opens, even in mixed-language workspaces.
-async function open(document: TextDocument): Promise<void> {
-    const language = document.languageId;
-    if (document.uri.scheme !== 'file' || (language !== 'bx' && language !== 'dslx') || clients.has(language)) {
+    const command = config.get<string>('languageServerPath');
+    if (!command) {
         return;
     }
-    const client = createClient(language);
-    clients.set(language, client);
+
+    const args: string[] = [];
+    const options: LanguageClientOptions = { documentSelector: [{ scheme: 'file', language }] };
+    if (language === 'bx') {
+        options.initializationOptions = {
+            importPaths: config.get<string[]>('importPaths', []),
+            stdlibPath: config.get<string>('stdlibPath') || undefined,
+        };
+    } else {
+        args.push('--dslx_path', config.get<string>('dslxPath', ''));
+        args.push('--stdlib_path', config.get<string>('stdlibPath', 'xls/dslx/stdlib'));
+        const flags = config.get<string>('languageServerExtraFlags');
+        if (flags) {
+            args.push(...flags.split(' '));
+        }
+        args.push('--');
+    }
+
+    const client = new LanguageClient(
+        `${language}LanguageServer`,
+        `${language.toUpperCase()} Language Server`,
+        { command, args, transport: TransportKind.stdio },
+        options
+    );
     try {
         await client.start();
-    } catch (error) {
-        void window.showErrorMessage(
-            `Could not start ${language.toUpperCase()}. Check ${language}.languageServerPath and reload the window. ${error}`
-        );
+        return client;
+    } catch {
+        // LanguageClient already reports startup errors. Allow the next file to retry.
+        clients.delete(language);
     }
+}
+
+function open({ languageId, uri }: TextDocument) {
+    if (uri.scheme !== 'file' || (languageId !== 'bx' && languageId !== 'dslx')) {
+        return;
+    }
+    if (!clients.has(languageId)) {
+        clients.set(languageId, start(languageId));
+    }
+    return clients.get(languageId);
 }
 
 export async function activate(context: ExtensionContext): Promise<void> {
@@ -67,6 +67,7 @@ export async function activate(context: ExtensionContext): Promise<void> {
 }
 
 export async function deactivate(): Promise<void> {
-    await Promise.all([...clients.values()].map(client => client.stop()));
+    const started = await Promise.all(clients.values());
     clients.clear();
+    await Promise.all(started.map(client => client?.isRunning() ? client.stop() : undefined));
 }

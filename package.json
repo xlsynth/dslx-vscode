@@ -57,7 +57,7 @@
                     "type": "string",
                     "default": "xlsynth-bx-ls",
                     "scope": "machine",
-                    "description": "BX language server executable on the workspace host. Set an absolute path if it is outside PATH."
+                    "description": "BX language server executable on the workspace host. Set an absolute path if it is outside PATH or leave empty for syntax highlighting only."
                 },
                 "bx.importPaths": {
                     "type": "array",
