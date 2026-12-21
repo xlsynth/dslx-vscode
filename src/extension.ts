@@ -4,63 +4,94 @@
  * See the included LICENSE file in the project root for license information.
  * ------------------------------------------------------------------------------------------ */
 
-import * as vscode from 'vscode';
-import { workspace, ExtensionContext } from 'vscode';
+import { ExtensionContext, OutputChannel, TextDocument, window, workspace } from 'vscode';
+import { LanguageClient, LanguageClientOptions, State, TransportKind } from 'vscode-languageclient/node';
 
-import {
-    LanguageClient,
-    LanguageClientOptions,
-    Executable,
-    ServerOptions,
-    TransportKind
-} from 'vscode-languageclient/node';
+type Language = 'bx' | 'dslx';
 
-let client: undefined | LanguageClient = undefined;
+const clients = new Map<Language, LanguageClient>();
+const output = new Map<Language, OutputChannel>();
 
-export function activate(context: ExtensionContext) {
-    const output = vscode.window.createOutputChannel('DSLX Language Server');
-    const config = vscode.workspace.getConfiguration('dslx');
-    const binary_path: string = config.get('languageServerPath') as string;
-    const dslx_path: string = config.get('dslxPath') as string;
-    const stdlib_path: string = config.get('stdlibPath') as string;
-    const extra_flags: string = config.get('languageServerExtraFlags') as string;
-
-    let args = ["--dslx_path", dslx_path, "--stdlib_path", stdlib_path];
-    if (extra_flags) {
-        args.push(...extra_flags.split(" "));
+function open({ languageId: language, uri }: TextDocument) {
+    if (uri.scheme !== 'file' || (language !== 'bx' && language !== 'dslx') || clients.has(language)) {
+        return;
     }
-    args.push("--");
+    const config = workspace.getConfiguration(language);
+    const command = config.get<string>('languageServerPath');
+    if (!command) {
+        return;
+    }
 
-    // If the extension is launched in debug mode then the debug server options are used
-    // Otherwise the run options are used
-    const serverOptions: Executable = {
-        command: binary_path,
-        transport: TransportKind.stdio,
-        args: args,
+    const args: string[] = [];
+    const name = `${language.toUpperCase()} Language Server`;
+    if (!output.has(language)) {
+        output.set(language, window.createOutputChannel(name));
+    }
+    const options: LanguageClientOptions = {
+        documentSelector: [{ scheme: 'file', language }],
+        outputChannel: output.get(language),
     };
+    if (language === 'bx') {
+        options.initializationOptions = {
+            importPaths: config.get<string[]>('importPaths', []),
+            stdlibPath: config.get<string>('stdlibPath') || undefined,
+        };
+    } else {
+        args.push('--dslx_path', config.get<string>('dslxPath', ''));
+        args.push('--stdlib_path', config.get<string>('stdlibPath', 'xls/dslx/stdlib'));
+        const flags = config.get<string>('languageServerExtraFlags');
+        if (flags) {
+            args.push(...flags.split(' '));
+        }
+        args.push('--');
+    }
 
-    // Options to control the language client
-    const clientOptions: LanguageClientOptions = {
-        // Register the server for plain text documents
-        documentSelector: [{ scheme: 'file', language: 'dslx' }],
-        outputChannel: output,
-    };
-
-    // Create the language client and start the client.
-    client = new LanguageClient(
-        'dslxLanguageServer',
-        'DSLX Language Server',
-        serverOptions,
-        clientOptions
+    const client = new LanguageClient(
+        `${language}LanguageServer`,
+        name,
+        { command, args, transport: TransportKind.stdio },
+        options
     );
-
-    // Start the client. This will also launch the server
-    client.start();
+    clients.set(language, client);
+    const listener = client.onDidChangeState(({ newState }) => {
+        if (newState !== State.Stopped) {
+            return;
+        }
+        // During automatic restart the client moves through Stopped to Starting
+        // in the same turn. Only retire clients that remain stopped.
+        queueMicrotask(() => {
+            if (client.state !== State.Stopped) {
+                return;
+            }
+            listener.dispose();
+            client.diagnostics?.dispose();
+            if (clients.get(language) === client) {
+                clients.delete(language);
+            }
+        });
+    });
+    // LanguageClient reports launch errors and transitions to Stopped.
+    void client.start().catch(() => undefined);
 }
 
-export function deactivate(): Thenable<void> | undefined {
-    if (!client) {
-        return undefined;
+export function activate(context: ExtensionContext): void {
+    context.subscriptions.push(workspace.onDidOpenTextDocument(open));
+    workspace.textDocuments.forEach(open);
+}
+
+export async function deactivate(): Promise<void> {
+    const stops: Promise<void>[] = [];
+    for (const client of clients.values()) {
+        if (client.isRunning()) {
+            stops.push(client.stop());
+        } else if (client.state === State.Starting) {
+            // start() returns the pending initialization promise. Stop a late
+            // arrival without holding up shutdown if the server never replies.
+            void client.start().then(() => client.stop()).catch(() => undefined);
+        }
     }
-    return client.stop();
+    clients.clear();
+    await Promise.allSettled(stops);
+    output.forEach(channel => channel.dispose());
+    output.clear();
 }
